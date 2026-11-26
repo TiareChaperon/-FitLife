@@ -39,6 +39,15 @@ export default function App() {
 
   // Formularios CRUD Personal
   const [planForm, setPlanForm] = useState({ id: null, nombre: '', descripcion: '', precio: '', duracion_dias: 30 });
+  const [claseForm, setClaseForm] = useState({
+    id: null,
+    nombre: '',
+    descripcion: '',
+    instructor: '',
+    fecha_hora: '',
+    capacidad: 10,
+    estado: 'PROGRAMADA',
+  });
   const [membresiaForm, setMembresiaForm] = useState({
     cliente: '',
     plan: '',
@@ -58,7 +67,15 @@ export default function App() {
 
   async function cargarDatosIniciales() {
     if (esPersonal) {
-      await Promise.all([cargarAforo(), cargarPlanes(), cargarMembresias(), cargarClientes(), cargarClases()]);
+      await Promise.all([
+        cargarAforo(),
+        cargarPlanes(),
+        cargarMembresias(),
+        cargarClientes(),
+        cargarClases(),
+        cargarReservas(),
+        cargarListasEspera(),
+      ]);
     } else {
       await Promise.all([cargarPerfil(), cargarClases(), cargarReservas(), cargarListasEspera()]);
     }
@@ -175,6 +192,7 @@ export default function App() {
       setMensaje({ tipo: 'ok', texto: res.data.mensaje });
       cargarClases();
       cargarReservas();
+      cargarListasEspera();
     } else {
       setMensaje({ tipo: 'error', texto: res.data?.error || 'No se pudo cancelar.' });
     }
@@ -227,6 +245,52 @@ export default function App() {
       cargarPlanes();
     } else {
       setMensaje({ tipo: 'error', texto: res.data?.error || 'No se pudo eliminar el plan.' });
+    }
+  }
+
+  async function handleGuardarClase(e) {
+    e.preventDefault();
+    setMensaje(null);
+    const esEdicion = Boolean(claseForm.id);
+    const endpoint = esEdicion ? `/clases/${claseForm.id}/` : '/clases/';
+    const method = esEdicion ? 'PUT' : 'POST';
+
+    const res = await apiFetch(endpoint, {
+      method,
+      body: JSON.stringify({
+        nombre: claseForm.nombre,
+        descripcion: claseForm.descripcion,
+        instructor: claseForm.instructor,
+        fecha_hora: claseForm.fecha_hora,
+        capacidad: Number(claseForm.capacidad),
+        estado: claseForm.estado,
+      }),
+    });
+
+    if (res.ok) {
+      setMensaje({ tipo: 'ok', texto: esEdicion ? 'Clase actualizada.' : 'Clase grupal creada en RDS.' });
+      setClaseForm({
+        id: null,
+        nombre: '',
+        descripcion: '',
+        instructor: '',
+        fecha_hora: '',
+        capacidad: 10,
+        estado: 'PROGRAMADA',
+      });
+      cargarClases();
+    } else {
+      setMensaje({ tipo: 'error', texto: JSON.stringify(res.data) });
+    }
+  }
+
+  async function handleEliminarClase(id) {
+    const res = await apiFetch(`/clases/${id}/`, { method: 'DELETE' });
+    if (res.ok) {
+      setMensaje({ tipo: 'ok', texto: 'Clase eliminada.' });
+      cargarClases();
+    } else {
+      setMensaje({ tipo: 'error', texto: res.data?.error || 'No se pudo eliminar la clase.' });
     }
   }
 
@@ -356,6 +420,9 @@ export default function App() {
             </button>
             <button className={tabActiva === 'membresias' ? 'active' : ''} onClick={() => setTabActiva('membresias')}>
               Membresías y Pagos
+            </button>
+            <button className={tabActiva === 'clases' ? 'active' : ''} onClick={() => setTabActiva('clases')}>
+              Clases Grupales
             </button>
           </nav>
 
@@ -571,6 +638,138 @@ export default function App() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </div>
+          )}
+
+          {tabActiva === 'clases' && (
+            <div className="grid-2">
+              <div className="card">
+                <h2>{claseForm.id ? 'Editar Clase Grupal' : 'Nueva Clase Grupal'}</h2>
+                <form onSubmit={handleGuardarClase}>
+                  <input
+                    type="text"
+                    placeholder="Nombre (ej. Spinning, Yoga)"
+                    required
+                    value={claseForm.nombre}
+                    onChange={(e) => setClaseForm({ ...claseForm, nombre: e.target.value })}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Descripción"
+                    value={claseForm.descripcion}
+                    onChange={(e) => setClaseForm({ ...claseForm, descripcion: e.target.value })}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Instructor"
+                    required
+                    value={claseForm.instructor}
+                    onChange={(e) => setClaseForm({ ...claseForm, instructor: e.target.value })}
+                  />
+                  <label>Fecha y Hora:</label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={claseForm.fecha_hora}
+                    onChange={(e) => setClaseForm({ ...claseForm, fecha_hora: e.target.value })}
+                  />
+                  <label>Capacidad (Cupos):</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={claseForm.capacidad}
+                    onChange={(e) => setClaseForm({ ...claseForm, capacidad: e.target.value })}
+                  />
+                  <select
+                    value={claseForm.estado}
+                    onChange={(e) => setClaseForm({ ...claseForm, estado: e.target.value })}
+                  >
+                    <option value="PROGRAMADA">PROGRAMADA</option>
+                    <option value="CANCELADA">CANCELADA</option>
+                    <option value="FINALIZADA">FINALIZADA</option>
+                  </select>
+                  <button type="submit" className="btn-primary">
+                    {claseForm.id ? 'Actualizar Clase' : 'Crear Clase'}
+                  </button>
+                </form>
+              </div>
+
+              <div className="card">
+                <h2>Clases, Cupos y Lista de Espera</h2>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Clase / Instructor</th>
+                      <th>Fecha</th>
+                      <th>Cupos</th>
+                      <th>Espera</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clases.map((c) => (
+                      <tr key={c.id}>
+                        <td><strong>{c.nombre}</strong><br /><small>{c.instructor}</small></td>
+                        <td>{new Date(c.fecha_hora).toLocaleString()}</td>
+                        <td>{c.cupos_ocupados ?? 0} / {c.capacidad}</td>
+                        <td>{c.en_espera_count ?? 0}</td>
+                        <td>
+                          <button
+                            onClick={() =>
+                              setClaseForm({
+                                id: c.id,
+                                nombre: c.nombre,
+                                descripcion: c.descripcion || '',
+                                instructor: c.instructor,
+                                fecha_hora: c.fecha_hora ? c.fecha_hora.slice(0, 16) : '',
+                                capacidad: c.capacidad,
+                                estado: c.estado,
+                              })
+                            }
+                            className="btn-small"
+                          >
+                            Editar
+                          </button>
+                          <button onClick={() => handleEliminarClase(c.id)} className="btn-small danger">
+                            Eliminar
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <hr />
+                <h3>Reservas Confirmadas ({reservas.filter((r) => r.estado === 'CONFIRMADA').length})</h3>
+                <ul>
+                  {reservas
+                    .filter((r) => r.estado === 'CONFIRMADA')
+                    .map((r) => (
+                      <li key={r.id}>
+                        <strong>{r.cliente_username || `Cliente #${r.cliente}`}</strong> → {r.clase_nombre}{' '}
+                        <button onClick={() => handleCancelarReserva(r.id)} className="btn-small danger">
+                          Cancelar (Liberar Cupo)
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+
+                {listasEspera.filter((l) => l.estado === 'ESPERANDO').length > 0 && (
+                  <>
+                    <h3>Lista de Espera Activa</h3>
+                    <ul>
+                      {listasEspera
+                        .filter((l) => l.estado === 'ESPERANDO')
+                        .map((l) => (
+                          <li key={l.id}>
+                            Posición #{l.posicion}: <strong>{l.cliente_username || `Cliente #${l.cliente}`}</strong> — {l.clase_nombre}
+                          </li>
+                        ))}
+                    </ul>
+                  </>
+                )}
               </div>
             </div>
           )}
