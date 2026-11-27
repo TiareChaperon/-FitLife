@@ -60,8 +60,15 @@ export default function App() {
   const esPersonal = usuario && (usuario.rol === 'ADMIN' || usuario.rol === 'RECEPCIONISTA');
 
   useEffect(() => {
-    if (usuario) {
-      cargarDatosIniciales();
+    if (!usuario) return;
+
+    cargarDatosIniciales();
+
+    if (esPersonal) {
+      const intervalo = setInterval(() => {
+        cargarAforo();
+      }, 10000);
+      return () => clearInterval(intervalo);
     }
   }, [usuario]);
 
@@ -158,6 +165,14 @@ export default function App() {
     setUsuario(null);
     setPerfilData(null);
     setResultadoQR(null);
+    setFormAuth({
+      username: '',
+      password: '',
+      email: '',
+      first_name: '',
+      last_name: '',
+      telefono: '',
+    });
   }
 
   // --- ACCIONES CLIENTE ---
@@ -342,18 +357,22 @@ export default function App() {
 
         {mensaje && <div className={`alert ${mensaje.tipo}`}>{mensaje.texto}</div>}
 
-        <form onSubmit={handleAuthSubmit} className="card">
+        <form onSubmit={handleAuthSubmit} className="card" autoComplete="off">
           <h2>{modoRegistro ? 'Registro de Cliente' : 'Iniciar Sesión'}</h2>
           <input
             type="text"
+            name="fitlife_user"
             placeholder="Usuario"
+            autoComplete="off"
             required
             value={formAuth.username}
             onChange={(e) => setFormAuth({ ...formAuth, username: e.target.value })}
           />
           <input
             type="password"
+            name="fitlife_pass"
             placeholder="Contraseña (mín. 8 caracteres)"
+            autoComplete="new-password"
             required
             value={formAuth.password}
             onChange={(e) => setFormAuth({ ...formAuth, password: e.target.value })}
